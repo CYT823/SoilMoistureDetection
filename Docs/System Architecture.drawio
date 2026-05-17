@@ -1,0 +1,73 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/27.0.2 Chrome/134.0.6998.205 Electron/35.3.0 Safari/537.36" version="27.0.2">
+  <diagram name="System Architecutre" id="9PstylK7cS21mDi6H29v">
+    <mxGraphModel dx="1426" dy="841" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-2" value="Soil Moisture Sensor" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="140" y="333.5" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-3" value="DS3231 RTC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="140" y="404.5" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-4" value="ESP32" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="400" y="369" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-5" value="12V Pump" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="400" y="257" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-6" value="12V Fan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="400" y="481" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-7" value="FastAPI Service" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="678" y="369" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-8" value="MySQL" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="945" y="364" width="120" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-9" value="Web Dashboard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="678" y="257" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-10" value="LINE Bot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="678" y="481" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-2" target="ascl9OfBrZTdlQE-NfT_-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-3" target="ascl9OfBrZTdlQE-NfT_-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-4" target="ascl9OfBrZTdlQE-NfT_-5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-4" target="ascl9OfBrZTdlQE-NfT_-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-15" value="upload readings" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-4" target="ascl9OfBrZTdlQE-NfT_-7">
+          <mxGeometry x="-0.0075" y="15" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-16" value="g&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;et control state&lt;/span&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;entryX=1;entryY=0.75;entryDx=0;entryDy=0;exitX=0;exitY=0.75;exitDx=0;exitDy=0;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-7" target="ascl9OfBrZTdlQE-NfT_-4">
+          <mxGeometry x="0.0075" y="14" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-7" target="ascl9OfBrZTdlQE-NfT_-8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-18" value="read / control" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-9" target="ascl9OfBrZTdlQE-NfT_-7">
+          <mxGeometry x="-0.0247" y="34" relative="1" as="geometry">
+            <mxPoint x="847" y="363" as="targetPoint" />
+            <mxPoint y="-2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ascl9OfBrZTdlQE-NfT_-20" value="read / control" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;" edge="1" parent="1" source="ascl9OfBrZTdlQE-NfT_-10" target="ascl9OfBrZTdlQE-NfT_-7">
+          <mxGeometry x="0.0112" y="-34" relative="1" as="geometry">
+            <mxPoint y="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

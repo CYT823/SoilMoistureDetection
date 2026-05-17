@@ -1,0 +1,48 @@
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local
+*.secret
+*.secrets
+**/local_config.py
+
+# ESP32 / Arduino local secrets and generated output
+ESP32/**/Secrets.h
+ESP32/**/WiFiSecrets.h
+*.elf
+*.bin
+*.hex
+*.map
+build/
+
+# Logs and local data
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+
+# Node/frontend caches, if tooling is added later
+node_modules/
+dist/
+.cache/

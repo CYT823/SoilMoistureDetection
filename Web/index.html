@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Soil Moisture Dashboard</title>
+    <link rel="stylesheet" href="./Content/site.css" />
+    <script src="./Scripts/echarts/echarts.min.js"></script>
+    <script defer src="./Scripts/dashboard.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1 data-i18n="appTitle">Soil MoSoil Moisture Dashboardisture Dashboard</h1>
+          <p class="subtitle" data-i18n="appSubtitle">Live ESP32 moisture readings, pump state, and fan state</p>
+        </div>
+        <div class="header-actions">
+          <div class="language-switch" aria-label="Language">
+            <button class="language-button active" data-language="en">EN</button>
+            <button class="language-button" data-language="zh">中文</button>
+          </div>
+          <button id="logoutButton" class="text-button hidden" type="button" data-i18n="logout">Logout</button>
+          <div id="status" class="status">Loading data...</div>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="Dashboard sections">
+        <button class="tab-button active" data-tab="overview" data-i18n="overviewTab">Overview</button>
+        <button class="tab-button" data-tab="daily" data-i18n="dailyTab">Daily Stats</button>
+        <button class="tab-button" data-tab="watering" data-i18n="wateringTab">Watering Events</button>
+        <button class="tab-button" data-tab="login" data-i18n="loginTab">Admin Login</button>
+        <button class="tab-button auth-only hidden" data-tab="control" data-i18n="controlTab">Remote Control</button>
+      </nav>
+
+      <section id="overviewTab" class="tab-page active">
+        <section class="summary" aria-label="Latest sensor summary">
+          <div class="card">
+            <div class="label" data-i18n="latestMoisture">Latest soil moisture</div>
+            <div id="latestMoisture" class="value">--</div>
+            <div id="latestMoistureRaw" class="value-detail"></div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="pumpState">Pump state</div>
+            <div id="pumpState" class="value">--</div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="fanState">Fan state</div>
+            <div id="fanState" class="value">--</div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="latestUpdate">Latest update</div>
+            <div id="latestTime" class="value value-time">--</div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="wateringCallsSelectedRange">Watering calls, selected range</div>
+            <div id="wateringCalls" class="value">--</div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="averageMoisture">Average soil moisture, selected range</div>
+            <div id="averageMoisture" class="value">--</div>
+          </div>
+          <div class="card">
+            <div class="label" data-i18n="lowestMoisture">Lowest soil moisture, selected range</div>
+            <div id="lowestMoisture" class="value">--</div>
+          </div>
+        </section>
+
+        <section class="chart-panel" aria-label="Moisture chart">
+          <div class="chart-toolbar">
+            <div>
+              <h2 data-i18n="moistureTrend">Soil Moisture Trend</h2>
+              <p id="rangeSummary" class="panel-note">Last 1 hour</p>
+            </div>
+            <div class="overview-actions">
+              <div class="range-switch" aria-label="Chart time range">
+                <button class="range-button active" data-range-hours="1" data-i18n="range1Hour">1 hour</button>
+                <button class="range-button" data-range-hours="5" data-i18n="range5Hours">5 hours</button>
+              </div>
+              <button id="updateButton" class="primary-button" type="button" data-i18n="updateButton">Update</button>
+            </div>
+          </div>
+          <div id="moistureChart" class="chart"></div>
+        </section>
+      </section>
+
+      <section id="dailyTab" class="tab-page">
+        <section class="chart-grid">
+          <div class="chart-panel">
+            <div class="chart-toolbar">
+              <div>
+                <h2 data-i18n="dailyMoistureSummary">Daily Soil Moisture Summary</h2>
+                <p class="panel-note" data-i18n="dailyMoistureNote">Average, lowest, and highest by day</p>
+              </div>
+            </div>
+            <div id="dailyMoistureChart" class="chart"></div>
+          </div>
+
+          <div class="chart-panel">
+            <div class="chart-toolbar">
+              <div>
+                <h2 data-i18n="dailyWatering">Daily Watering</h2>
+                <p class="panel-note" data-i18n="dailyWateringNote">Watering calls and total pump runtime</p>
+              </div>
+            </div>
+            <div id="dailyWateringChart" class="chart"></div>
+          </div>
+        </section>
+      </section>
+
+      <section id="wateringTab" class="tab-page">
+        <section class="chart-panel">
+          <div class="chart-toolbar">
+            <div>
+              <h2 data-i18n="recentWateringEvents">Recent Watering Events</h2>
+              <p class="panel-note" data-i18n="wateringEventsNote">Start time, end time, and runtime for the past 5 days</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="start">Start</th>
+                  <th data-i18n="end">End</th>
+                  <th data-i18n="duration">Duration</th>
+                </tr>
+              </thead>
+              <tbody id="wateringEventRows">
+                <tr>
+                  <td colspan="3" data-i18n="loadingData">Loading data...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="loginTab" class="tab-page">
+        <section class="login-panel" aria-label="Admin login">
+          <div>
+            <h2 data-i18n="adminLogin">Admin Login</h2>
+            <p class="panel-note" data-i18n="loginNote">Login is required before using remote control.</p>
+          </div>
+          <form id="loginForm" class="login-form">
+            <label>
+              <span data-i18n="username">Username</span>
+              <input id="loginUsername" name="username" autocomplete="username" required />
+            </label>
+            <label>
+              <span data-i18n="password">Password</span>
+              <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+            </label>
+            <button class="primary-button" type="submit" data-i18n="login">Login</button>
+            <div id="loginMessage" class="form-message" role="status"></div>
+          </form>
+        </section>
+      </section>
+
+      <section id="controlTab" class="tab-page auth-only hidden">
+        <section class="chart-panel">
+          <div class="chart-toolbar">
+            <div>
+              <h2 data-i18n="remoteControl">Remote Control</h2>
+              <p class="panel-note" data-i18n="remoteControlNote">Choose auto to let ESP32 use local sensor and schedule logic</p>
+            </div>
+          </div>
+
+          <div class="control-grid">
+            <div class="control-group">
+              <div class="label" data-i18n="pumpControl">Pump control</div>
+              <div class="control-switch" aria-label="Pump control">
+                <button class="control-button active" data-device="pump" data-mode="auto" data-i18n="auto">Auto</button>
+                <button class="control-button" data-device="pump" data-mode="on" data-i18n="forceOn">On</button>
+                <button class="control-button" data-device="pump" data-mode="off" data-i18n="forceOff">Off</button>
+              </div>
+              <div class="value-detail">
+                <span data-i18n="currentCommand">Current command</span>:
+                <span id="pumpCommand">--</span>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="label" data-i18n="fanControl">Fan control</div>
+              <div class="control-switch" aria-label="Fan control">
+                <button class="control-button active" data-device="fan" data-mode="auto" data-i18n="auto">Auto</button>
+                <button class="control-button" data-device="fan" data-mode="on" data-i18n="forceOn">On</button>
+                <button class="control-button" data-device="fan" data-mode="off" data-i18n="forceOff">Off</button>
+              </div>
+              <div class="value-detail">
+                <span data-i18n="currentCommand">Current command</span>:
+                <span id="fanCommand">--</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>
