@@ -1,13 +1,19 @@
 import base64
 import hashlib
+import io
 import hmac
 import json
+import logging
+import time
 from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, Header, HTTPException, Request as FastAPIRequest
+from fastapi.responses import FileResponse
 
 try:
     from .config import settings
@@ -18,8 +24,11 @@ DRY_SENSOR_VALUE = 2100
 WET_SENSOR_VALUE = 1600
 LINE_REPLY_API_URL = "https://api.line.me/v2/bot/message/reply"
 DASHBOARD_URL = "https://soil.zeabur.app"
+TREND_IMAGE_DIR = Path(__file__).resolve().parent / "generated_charts"
+TREND_IMAGE_TTL_SECONDS = 60 * 60
 
 app = FastAPI(title="Soil Moisture LineBot")
+logger = logging.getLogger("soil_linebot")
 
 
 def raw_to_moisture_percent(raw_value):
@@ -128,14 +137,19 @@ def call_soil_api(
         raise RuntimeError(f"Could not call Soil API: {exc}") from exc
 
 
-def reply_to_line(reply_token: str, text: str):
+def reply_to_line(reply_token: str, messages):
     if not settings.line_channel_access_token:
         raise HTTPException(status_code=500, detail="LINE_CHANNEL_ACCESS_TOKEN is not set")
+
+    if isinstance(messages, str):
+        line_messages = [{"type": "text", "text": messages[:5000]}]
+    else:
+        line_messages = messages[:5]
 
     payload = json.dumps(
         {
             "replyToken": reply_token,
-            "messages": [{"type": "text", "text": text[:5000]}],
+            "messages": line_messages,
         }
     ).encode("utf-8")
 
@@ -309,7 +323,7 @@ def build_summary_reply(language: str):
 
 
 def build_trend_reply(language: str):
-    records = call_soil_api("/data/range", params={"hours": 5, "max_points": 48})
+    records = call_soil_api("/data/range", params={"hours": 5, "max_points": 100})
 
     if not records:
         return "沒有可用的趨勢資料。" if language == "zh" else "No trend data available."
@@ -350,18 +364,137 @@ def build_trend_reply(language: str):
     )
 
 
+def create_trend_image(records: list[dict], language: str):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+
+    timestamps = []
+    moisture_values = []
+    for record in records:
+        moisture = raw_to_moisture_percent(record.get("moisture"))
+        created_at = record.get("created_at")
+        if moisture is None or not created_at:
+            continue
+
+        try:
+            timestamp = datetime.fromisoformat(str(created_at).replace(" ", "T").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+
+        timestamps.append(timestamp)
+        moisture_values.append(moisture)
+
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=160)
+    fig.patch.set_facecolor("#f8fafc")
+    ax.set_facecolor("#ffffff")
+
+    title = "Last 5 Hours Moisture Trend" if language != "zh" else "Moisture Trend, Last 5 Hours"
+    ax.set_title(title, fontsize=14, pad=14)
+    ax.set_ylabel("Moisture (%)")
+    ax.set_ylim(0, 100)
+    ax.grid(True, color="#e2e8f0", linewidth=0.8)
+
+    if timestamps:
+        ax.plot(
+            timestamps,
+            moisture_values,
+            color="#2563eb",
+            linewidth=2.5,
+            marker="o",
+            markersize=4,
+        )
+        ax.fill_between(timestamps, moisture_values, color="#93c5fd", alpha=0.25)
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        latest = moisture_values[-1]
+        ax.annotate(
+            f"{latest}%",
+            xy=(timestamps[-1], latest),
+            xytext=(8, 8),
+            textcoords="offset points",
+            color="#1d4ed8",
+            fontsize=11,
+            weight="bold",
+        )
+    else:
+        message = "No trend data available" if language != "zh" else "No trend data available"
+        ax.text(
+            0.5,
+            0.5,
+            message,
+            ha="center",
+            va="center",
+            transform=ax.transAxes,
+            fontsize=14,
+            color="#475569",
+        )
+
+    fig.autofmt_xdate(rotation=0)
+    fig.tight_layout()
+
+    image = io.BytesIO()
+    fig.savefig(image, format="png", bbox_inches="tight")
+    plt.close(fig)
+    image.seek(0)
+    return image.getvalue()
+
+
+def cleanup_old_trend_images():
+    if not TREND_IMAGE_DIR.exists():
+        return
+
+    cutoff = time.time() - TREND_IMAGE_TTL_SECONDS
+    for image_path in TREND_IMAGE_DIR.glob("*.png"):
+        try:
+            if image_path.stat().st_mtime < cutoff:
+                image_path.unlink()
+        except OSError:
+            continue
+
+
+def save_trend_image(language: str):
+    records = call_soil_api("/data/range", params={"hours": 5, "max_points": 100})
+    image = create_trend_image(records, language)
+
+    TREND_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    cleanup_old_trend_images()
+
+    image_name = f"{uuid4().hex}.png"
+    image_path = TREND_IMAGE_DIR / image_name
+    image_path.write_bytes(image)
+    return image_name
+
+
+def build_trend_messages(language: str, base_url: str | None):
+    if not base_url or not base_url.startswith("https://"):
+        return build_trend_reply(language)
+
+    image_name = save_trend_image(language)
+    chart_url = f"{base_url}/trend-images/{image_name}"
+    logger.info("Generated LINE trend chart URL: %s", chart_url)
+    return [
+        {
+            "type": "image",
+            "originalContentUrl": chart_url,
+            "previewImageUrl": chart_url,
+        },
+    ]
+
+
 def build_help_reply(language: str):
     if language == "zh":
         return "\n".join(
             [
                 "可用指令",
-                "status / moisture - 目前濕度與設備狀態",
-                "control - 目前遠端控制模式",
-                "pump on / pump off / pump auto - 控制水泵",
-                "fan on / fan off / fan auto - 控制風扇",
-                "watering - 最近一次澆水紀錄",
-                "trend / chart - 近 5 小時濕度趨勢",
-                "summary - 24 小時摘要",
+                "狀態 / 濕度 - 目前濕度與設備狀態",
+                "控制 / 遠端控制 - 目前遠端控制模式",
+                "水泵 開啟 / 水泵 關閉 / 水泵 自動 - 控制水泵",
+                "風扇 開啟 / 風扇 關閉 / 風扇 自動 - 控制風扇",
+                "澆水 / 澆水紀錄 - 最近一次澆水紀錄",
+                "趨勢 / 圖表 - 近 5 小時濕度趨勢",
+                "摘要 / 統計 - 24 小時摘要",
                 f"Dashboard: {DASHBOARD_URL}",
             ]
         )
@@ -430,7 +563,7 @@ def parse_control_command(text: str):
     return None
 
 
-def handle_command(text: str):
+def handle_command(text: str, base_url: str | None = None):
     normalized_text = text.strip().lower()
     language = "zh" if is_chinese_text(text) else "en"
 
@@ -444,7 +577,7 @@ def handle_command(text: str):
     if contains_keyword(normalized_text, {"watering", "water record", "latest watering", "澆水", "澆水紀錄"}):
         return build_latest_watering_reply(language)
     if contains_keyword(normalized_text, {"trend", "chart", "graph", "趨勢", "圖表"}):
-        return build_trend_reply(language)
+        return build_trend_messages(language, base_url)
     if contains_keyword(normalized_text, {"summary", "stats", "statistics", "摘要", "統計"}):
         return build_summary_reply(language)
     if contains_keyword(normalized_text, {"control", "remote", "command state", "控制", "遠端"}):
@@ -455,9 +588,32 @@ def handle_command(text: str):
     return build_help_reply(language)
 
 
+def normalize_public_base_url(base_url: str):
+    normalized = base_url.strip().rstrip("/")
+    if normalized.endswith("/webhook"):
+        normalized = normalized[: -len("/webhook")]
+    return normalized
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/trend-images/{image_name}")
+def get_trend_chart(image_name: str):
+    if Path(image_name).name != image_name:
+        raise HTTPException(status_code=404, detail="Trend image not found")
+
+    image_path = TREND_IMAGE_DIR / image_name
+    if image_path.suffix != ".png" or not image_path.is_file():
+        raise HTTPException(status_code=404, detail="Trend image not found")
+
+    return FileResponse(
+        image_path,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @app.post("/webhook")
@@ -481,7 +637,10 @@ async def line_webhook(
 
         if reply_token:
             try:
-                reply_to_line(reply_token, handle_command(text))
+                base_url = normalize_public_base_url(
+                    settings.line_bot_base_url or str(request.base_url)
+                )
+                reply_to_line(reply_token, handle_command(text, base_url))
             except RuntimeError as exc:
                 raise HTTPException(status_code=502, detail=str(exc)) from exc
 

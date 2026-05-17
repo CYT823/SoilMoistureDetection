@@ -41,6 +41,7 @@ logs/
 *.sqlite
 *.sqlite3
 *.db
+LineBot/generated_charts/
 
 # Node/frontend caches, if tooling is added later
 node_modules/

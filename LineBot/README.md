@@ -7,8 +7,13 @@ FastAPI webhook service for LINE Messaging API.
 ```text
 LINE_CHANNEL_SECRET=your_line_channel_secret
 LINE_CHANNEL_ACCESS_TOKEN=your_line_channel_access_token
+LINE_BOT_BASE_URL=https://your-linebot-host
 SOIL_API_BASE_URL=https://soilservice.zeabur.app
 ```
+
+`LINE_BOT_BASE_URL` must be the public HTTPS URL of this LineBot service. For
+`trend`, `chart`, `趨勢`, and `圖表`, the bot stores a short-lived PNG chart and
+replies with a LINE image message that points back to this service.
 
 ## Run Locally
 
