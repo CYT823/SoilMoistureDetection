@@ -12,7 +12,7 @@
     <main>
       <header>
         <div>
-          <h1 data-i18n="appTitle">Soil MoSoil Moisture Dashboardisture Dashboard</h1>
+          <h1 data-i18n="appTitle">Soil Moisture Dashboard</h1>
           <p class="subtitle" data-i18n="appSubtitle">Live ESP32 moisture readings, pump state, and fan state</p>
         </div>
         <div class="header-actions">
@@ -29,8 +29,9 @@
         <button class="tab-button active" data-tab="overview" data-i18n="overviewTab">Overview</button>
         <button class="tab-button" data-tab="daily" data-i18n="dailyTab">Daily Stats</button>
         <button class="tab-button" data-tab="watering" data-i18n="wateringTab">Watering Events</button>
-        <button class="tab-button" data-tab="login" data-i18n="loginTab">Admin Login</button>
+        <button class="tab-button guest-only" data-tab="login" data-i18n="loginTab">Admin Login</button>
         <button class="tab-button auth-only hidden" data-tab="control" data-i18n="controlTab">Remote Control</button>
+        <button class="tab-button auth-only hidden" data-tab="monitor" data-i18n="monitorTab">Real-time Monitor</button>
       </nav>
 
       <section id="overviewTab" class="tab-page active">
@@ -81,6 +82,46 @@
             </div>
           </div>
           <div id="moistureChart" class="chart"></div>
+        </section>
+      </section>
+
+      <section id="monitorTab" class="tab-page auth-only hidden">
+        <section class="chart-panel">
+          <div class="chart-toolbar">
+            <div>
+              <h2 data-i18n="cameraMonitor">ESP32-CAM Monitor</h2>
+              <p id="cameraSummary" class="panel-note">Latest camera capture</p>
+            </div>
+            <div class="overview-actions">
+              <button id="refreshCameraButton" class="text-button" type="button" data-i18n="refreshCamera">Refresh</button>
+              <button id="requestCaptureButton" class="primary-button" type="button" data-i18n="takePhoto">Take Photo</button>
+            </div>
+          </div>
+
+          <div class="camera-layout">
+            <div class="camera-frame">
+              <button id="deleteLatestCameraImage" class="icon-button camera-delete hidden" type="button" aria-label="Delete latest photo" data-i18n-title="deletePhoto">×</button>
+              <img id="latestCameraImage" alt="Latest ESP32-CAM capture" />
+              <div id="cameraEmptyState" class="camera-empty" data-i18n="noCameraImages">No camera images yet.</div>
+            </div>
+            <div>
+              <div class="label" data-i18n="latestCapture">Latest capture</div>
+              <div id="latestCameraTime" class="value value-time">--</div>
+              <div id="latestCameraDetail" class="value-detail"></div>
+              <div class="camera-options">
+                <label class="checkbox-control">
+                  <input id="manualFlashCapture" type="checkbox" />
+                  <span data-i18n="useFlashForNextPhoto">Use flash for next photo</span>
+                </label>
+                <label class="checkbox-control">
+                  <input id="scheduledFlashCapture" type="checkbox" />
+                  <span data-i18n="useFlashForScheduledPhotos">Use flash for scheduled photos</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="cameraGallery" class="camera-gallery" aria-label="Recent camera images"></div>
         </section>
       </section>
 
@@ -135,7 +176,7 @@
         </section>
       </section>
 
-      <section id="loginTab" class="tab-page">
+      <section id="loginTab" class="tab-page guest-only">
         <section class="login-panel" aria-label="Admin login">
           <div>
             <h2 data-i18n="adminLogin">Admin Login</h2>

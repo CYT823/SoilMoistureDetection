@@ -10,4 +10,5 @@ LOCAL_SETTINGS = {
     "ADMIN_USERNAME": "admin",
     "ADMIN_PASSWORD": "change-this-admin-password",
     "ADMIN_TOKEN": "change-this-long-random-token",
+    "CAMERA_CAPTURE_INTERVAL_SECONDS": "600",
 }

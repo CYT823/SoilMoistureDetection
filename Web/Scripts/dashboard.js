@@ -12,6 +12,7 @@ const translations = {
     appTitle: "Soil Moisture Dashboard",
     appSubtitle: "Live ESP32 moisture readings, pump state, and fan state",
     overviewTab: "Overview",
+    monitorTab: "Real-time Monitor",
     dailyTab: "Daily Stats",
     wateringTab: "Watering Events",
     loginTab: "Admin Login",
@@ -28,6 +29,25 @@ const translations = {
     range1Day: "1 day",
     range5Hours: "5 hours",
     updateButton: "Update",
+    cameraMonitor: "ESP32-CAM Monitor",
+    refreshCamera: "Refresh",
+    takePhoto: "Take Photo",
+    deletePhoto: "Delete photo",
+    latestCapture: "Latest capture",
+    useFlashForNextPhoto: "Use flash for next photo",
+    useFlashForScheduledPhotos: "Use flash for scheduled photos",
+    noCameraImages: "No camera images yet.",
+    captureRequested: "Capture requested. The camera will upload on its next poll.",
+    captureRequestFailed: "Could not request camera capture",
+    cameraLoadFailed: "Could not load camera images",
+    photoDeleted: "Photo deleted",
+    photoDeleteFailed: "Could not delete photo",
+    scheduledCapture: "Scheduled",
+    manualCapture: "Manual",
+    startupCapture: "Startup",
+    testCapture: "Test",
+    flashOn: "Flash on",
+    flashOff: "Flash off",
     dailyMoistureSummary: "Daily Soil Moisture Summary",
     dailyMoistureNote: "Average, lowest, and highest by day",
     dailyWatering: "Daily Watering",
@@ -163,6 +183,26 @@ Object.assign(translations.zh, {
   wateringCallsSelectedRange: "選取範圍澆水次數",
   range5Hours: "5 小時",
   updateButton: "更新",
+  monitorTab: "即時影像",
+  cameraMonitor: "ESP32-CAM 即時監看",
+  refreshCamera: "重新整理",
+  takePhoto: "拍照",
+  deletePhoto: "刪除照片",
+  latestCapture: "最新影像",
+  useFlashForNextPhoto: "下一張照片使用閃光燈",
+  useFlashForScheduledPhotos: "定時拍照使用閃光燈",
+  noCameraImages: "尚無相機影像。",
+  captureRequested: "已送出拍照要求，相機會在下一次輪詢時上傳。",
+  captureRequestFailed: "無法送出拍照要求",
+  cameraLoadFailed: "無法載入相機影像",
+  photoDeleted: "照片已刪除",
+  photoDeleteFailed: "無法刪除照片",
+  scheduledCapture: "定時",
+  manualCapture: "手動",
+  startupCapture: "啟動",
+  testCapture: "測試",
+  flashOn: "閃光燈開啟",
+  flashOff: "閃光燈關閉",
 });
 
 let latestRecord = null;
@@ -172,6 +212,9 @@ let fiveDayStats = null;
 let dailyStats = [];
 let wateringEvents = [];
 let controlState = null;
+let cameraImages = [];
+let cameraControlState = null;
+let cameraObjectUrls = [];
 let selectedRangeHours = DEFAULT_RANGE_HOURS;
 let currentLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY) || "en";
 let historicalDataLoaded = false;
@@ -188,6 +231,12 @@ function isLoggedIn() {
 function getAdminHeaders() {
   return {
     "Content-Type": "application/json",
+    "X-Admin-Token": localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || "",
+  };
+}
+
+function getAdminFetchHeaders() {
+  return {
     "X-Admin-Token": localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || "",
   };
 }
@@ -280,6 +329,38 @@ function formatMode(mode) {
   return t("auto");
 }
 
+function formatCaptureType(captureType) {
+  if (captureType === "manual") return t("manualCapture");
+  if (captureType === "startup") return t("startupCapture");
+  if (captureType === "test") return t("testCapture");
+  return t("scheduledCapture");
+}
+
+function imageUrlWithCacheKey(image) {
+  if (image?.object_url) return image.object_url;
+  if (!image?.image_url) return "";
+  const imageUrl = absoluteApiUrl(image.image_url);
+  const separator = imageUrl.includes("?") ? "&" : "?";
+  return `${imageUrl}${separator}v=${image.id}`;
+}
+
+function clearCameraObjectUrls() {
+  cameraObjectUrls.forEach((objectUrl) => URL.revokeObjectURL(objectUrl));
+  cameraObjectUrls = [];
+}
+
+function absoluteApiUrl(pathOrUrl) {
+  if (!pathOrUrl) return "";
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    const url = new URL(pathOrUrl);
+    if (window.location.protocol === "https:" && url.protocol === "http:") {
+      url.protocol = "https:";
+    }
+    return url.toString();
+  }
+  return `${API_BASE_URL}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`;
+}
+
 function getRangeLabel(hours) {
   if (hours === 1) return currentLanguage === "zh" ? "過去 1 小時" : "Last 1 hour";
   if (hours === 5) return currentLanguage === "zh" ? "過去 5 小時" : "Last 5 hours";
@@ -311,6 +392,11 @@ function applyTranslations() {
     element.textContent = t(element.dataset.i18n);
   });
 
+  document.querySelectorAll("[data-i18n-title]").forEach((element) => {
+    element.title = t(element.dataset.i18nTitle);
+    element.setAttribute("aria-label", t(element.dataset.i18nTitle));
+  });
+
   document.querySelectorAll(".language-button").forEach((button) => {
     button.classList.toggle("active", button.dataset.language === currentLanguage);
   });
@@ -323,9 +409,21 @@ function applyAuthState() {
     element.classList.toggle("hidden", !authenticated);
   });
 
+  document.querySelectorAll(".guest-only").forEach((element) => {
+    element.classList.toggle("hidden", authenticated);
+  });
+
   document.getElementById("logoutButton").classList.toggle("hidden", !authenticated);
 
-  if (!authenticated && document.getElementById("controlTab").classList.contains("active")) {
+  if (authenticated && document.getElementById("loginTab").classList.contains("active")) {
+    showTab("overview");
+  }
+
+  if (
+    !authenticated &&
+    (document.getElementById("controlTab").classList.contains("active") ||
+      document.getElementById("monitorTab").classList.contains("active"))
+  ) {
     showTab("login");
   }
 }
@@ -365,6 +463,70 @@ function updateControlView() {
 
   document.getElementById("pumpCommand").textContent = formatMode(controlState?.pump);
   document.getElementById("fanCommand").textContent = formatMode(controlState?.fan);
+}
+
+function updateCameraView() {
+  const latestImage = cameraImages[0] || null;
+  const imageElement = document.getElementById("latestCameraImage");
+  const emptyState = document.getElementById("cameraEmptyState");
+
+  if (latestImage) {
+    imageElement.src = imageUrlWithCacheKey(latestImage);
+    imageElement.classList.remove("hidden");
+    emptyState.classList.add("hidden");
+    document.getElementById("deleteLatestCameraImage").classList.remove("hidden");
+    document.getElementById("deleteLatestCameraImage").dataset.imageId = latestImage.id;
+    document.getElementById("latestCameraTime").textContent = formatDateTime(
+      latestImage.captured_at,
+    );
+    document.getElementById("latestCameraDetail").textContent =
+      `${formatCaptureType(latestImage.capture_type)} · ${latestImage.flash_enabled ? t("flashOn") : t("flashOff")} · ${Math.round(latestImage.image_size / 1024)} KB`;
+    document.getElementById("cameraSummary").textContent =
+      `${t("updated")} ${formatTime(latestImage.captured_at)}`;
+  } else {
+    imageElement.removeAttribute("src");
+    imageElement.classList.add("hidden");
+    emptyState.classList.remove("hidden");
+    document.getElementById("deleteLatestCameraImage").classList.add("hidden");
+    document.getElementById("deleteLatestCameraImage").removeAttribute("data-image-id");
+    document.getElementById("latestCameraTime").textContent = "--";
+    document.getElementById("latestCameraDetail").textContent = "";
+    document.getElementById("cameraSummary").textContent = t("noCameraImages");
+  }
+
+  document.getElementById("cameraGallery").innerHTML = cameraImages
+    .slice(1, 9)
+    .map(
+      (image) => `
+        <div class="camera-thumb-wrap">
+          <button class="icon-button camera-delete" type="button" data-delete-image-id="${image.id}" title="${t("deletePhoto")}" aria-label="${t("deletePhoto")}">×</button>
+          <button class="camera-thumb" type="button" data-image-id="${image.id}">
+          <img src="${imageUrlWithCacheKey(image)}" alt="ESP32-CAM capture ${image.id}" />
+          <span>${formatTime(image.captured_at)} · ${formatCaptureType(image.capture_type)}</span>
+          </button>
+        </div>
+      `,
+    )
+    .join("");
+
+  document.querySelectorAll(".camera-thumb").forEach((button) => {
+    button.addEventListener("click", () => {
+      const selected = cameraImages.find((image) => String(image.id) === button.dataset.imageId);
+      if (!selected) return;
+      cameraImages = [selected, ...cameraImages.filter((image) => image.id !== selected.id)];
+      updateCameraView();
+    });
+  });
+
+  document.querySelectorAll("[data-delete-image-id]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteCameraImage(button.dataset.deleteImageId);
+    });
+  });
+
+  document.getElementById("scheduledFlashCapture").checked =
+    Boolean(cameraControlState?.flash_enabled);
 }
 
 function renderMoistureChart(records) {
@@ -655,6 +817,116 @@ async function loadHistoricalData() {
   }
 }
 
+async function loadCameraImages() {
+  if (!isLoggedIn()) {
+    cameraImages = [];
+    cameraControlState = null;
+    clearCameraObjectUrls();
+    updateCameraView();
+    setStatus(t("loginRequired"));
+    showTab("login");
+    return;
+  }
+
+  try {
+    setStatus(t("loadingData"));
+    const [images, cameraControl] = await Promise.all([
+      fetchJson(`${API_BASE_URL}/camera/images?limit=12`, {
+        headers: getAdminFetchHeaders(),
+      }),
+      fetchJson(`${API_BASE_URL}/camera/control`),
+    ]);
+    clearCameraObjectUrls();
+    cameraImages = await Promise.all(
+      images.map(async (image) => {
+        const imageUrl = absoluteApiUrl(image.image_url);
+        const response = await fetch(imageUrl, {
+          headers: getAdminFetchHeaders(),
+        });
+        if (!response.ok) throw new Error(`Image request failed: ${imageUrl}`);
+        const objectUrl = URL.createObjectURL(await response.blob());
+        cameraObjectUrls.push(objectUrl);
+        return { ...image, object_url: objectUrl };
+      }),
+    );
+    cameraControlState = cameraControl;
+    updateCameraView();
+    setStatus(`${t("updated")} ${formatTime(new Date())}`);
+  } catch (error) {
+    setStatus(t("cameraLoadFailed"));
+    console.error(error);
+  }
+}
+
+async function deleteCameraImage(imageId) {
+  if (!isLoggedIn()) {
+    setStatus(t("loginRequired"));
+    showTab("login");
+    return;
+  }
+
+  try {
+    await fetchJson(`${API_BASE_URL}/camera/images/${imageId}`, {
+      method: "DELETE",
+      headers: getAdminHeaders(),
+    });
+    setStatus(t("photoDeleted"));
+    await loadCameraImages();
+  } catch (error) {
+    setStatus(t("photoDeleteFailed"));
+    console.error(error);
+  }
+}
+
+async function requestCameraCapture() {
+  if (!isLoggedIn()) {
+    setStatus(t("loginRequired"));
+    showTab("login");
+    return;
+  }
+
+  try {
+    await fetchJson(`${API_BASE_URL}/camera/capture-request`, {
+      method: "POST",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({
+        reason: "web",
+        flashEnabled: document.getElementById("manualFlashCapture").checked,
+      }),
+    });
+    setStatus(t("captureRequested"));
+    setTimeout(loadCameraImages, 7000);
+  } catch (error) {
+    setStatus(t("captureRequestFailed"));
+    console.error(error);
+  }
+}
+
+async function updateScheduledCameraFlash(enabled) {
+  if (!isLoggedIn()) {
+    document.getElementById("scheduledFlashCapture").checked =
+      Boolean(cameraControlState?.flash_enabled);
+    setStatus(t("loginRequired"));
+    showTab("login");
+    return;
+  }
+
+  try {
+    cameraControlState = await fetchJson(`${API_BASE_URL}/camera/control`, {
+      method: "PATCH",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ flashEnabled: enabled }),
+    });
+    updateCameraView();
+    setStatus(`${t("controlSaved")} ${formatTime(new Date())}`);
+  } catch (error) {
+    document.getElementById("scheduledFlashCapture").checked =
+      Boolean(cameraControlState?.flash_enabled);
+    setStatus(t("couldNotSave"));
+    console.error(error);
+  }
+}
+
 async function updateRemoteControl(device, mode) {
   if (!isLoggedIn()) {
     setStatus(t("loginRequired"));
@@ -709,6 +981,18 @@ function bindUpdateButton() {
   });
 }
 
+function bindCameraButtons() {
+  document.getElementById("refreshCameraButton").addEventListener("click", loadCameraImages);
+  document.getElementById("requestCaptureButton").addEventListener("click", requestCameraCapture);
+  document.getElementById("deleteLatestCameraImage").addEventListener("click", (event) => {
+    const imageId = event.currentTarget.dataset.imageId;
+    if (imageId) deleteCameraImage(imageId);
+  });
+  document.getElementById("scheduledFlashCapture").addEventListener("change", (event) => {
+    updateScheduledCameraFlash(event.target.checked);
+  });
+}
+
 function bindControlButtons() {
   document.querySelectorAll(".control-button").forEach((button) => {
     button.addEventListener("click", () => {
@@ -753,8 +1037,12 @@ function bindLoginForm() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
     controlState = null;
+    cameraImages = [];
+    cameraControlState = null;
+    clearCameraObjectUrls();
     applyAuthState();
     updateControlView();
+    updateCameraView();
     showTab("overview");
     setStatus(t("loggedOut"));
   });
@@ -765,7 +1053,7 @@ function bindTabs() {
     button.addEventListener("click", () => {
       const tabName = button.dataset.tab;
 
-      if (tabName === "control" && !isLoggedIn()) {
+      if ((tabName === "control" || tabName === "monitor") && !isLoggedIn()) {
         showTab("login");
         setStatus(t("loginRequired"));
         return;
@@ -775,6 +1063,10 @@ function bindTabs() {
 
       if (tabName === "daily" || tabName === "watering") {
         loadHistoricalData();
+      }
+
+      if (tabName === "monitor") {
+        loadCameraImages();
       }
     });
   });
@@ -789,6 +1081,7 @@ applyAuthState();
 bindLanguageButtons();
 bindRangeButtons();
 bindUpdateButton();
+bindCameraButtons();
 bindControlButtons();
 bindLoginForm();
 bindTabs();

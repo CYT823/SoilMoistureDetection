@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from database import db_cursor
+from config import settings
 
 TAIPEI_TZ = ZoneInfo("Asia/Taipei")
 _UNSET = object()
@@ -153,6 +154,198 @@ def update_device_control(pump: str, fan: str):
             """
         )
         return cursor.fetchone()
+
+
+def ensure_camera_control():
+    with db_cursor(dictionary=True) as (connection, cursor):
+        cursor.execute(
+            """
+            INSERT INTO camera_control (id, capture_interval_seconds)
+            VALUES (1, %s)
+            ON DUPLICATE KEY UPDATE
+                capture_interval_seconds = VALUES(capture_interval_seconds)
+            """,
+            (settings.camera_capture_interval_seconds,),
+        )
+        connection.commit()
+
+        cursor.execute(
+            """
+            SELECT
+                capture_requested,
+                request_id,
+                capture_interval_seconds,
+                flash_enabled,
+                requested_flash_enabled,
+                updated_at,
+                last_captured_at
+            FROM camera_control
+            WHERE id = 1
+            """
+        )
+        row = cursor.fetchone()
+        if row:
+            row["capture_requested"] = bool(row["capture_requested"])
+            row["flash_enabled"] = bool(row["flash_enabled"])
+            row["requested_flash_enabled"] = bool(row["requested_flash_enabled"])
+        return row
+
+
+def update_camera_control(flash_enabled: bool):
+    with db_cursor(dictionary=True) as (connection, cursor):
+        cursor.execute(
+            """
+            INSERT INTO camera_control (id, capture_interval_seconds, flash_enabled)
+            VALUES (1, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                capture_interval_seconds = VALUES(capture_interval_seconds),
+                flash_enabled = VALUES(flash_enabled),
+                updated_at = UTC_TIMESTAMP() + INTERVAL 8 HOUR
+            """,
+            (settings.camera_capture_interval_seconds, flash_enabled),
+        )
+        connection.commit()
+        return ensure_camera_control()
+
+
+def request_camera_capture(flash_enabled: bool = False):
+    with db_cursor(dictionary=True) as (connection, cursor):
+        cursor.execute(
+            """
+            INSERT INTO camera_control (
+                id,
+                capture_requested,
+                request_id,
+                capture_interval_seconds,
+                requested_flash_enabled,
+                updated_at
+            )
+            VALUES (1, TRUE, 1, %s, %s, UTC_TIMESTAMP() + INTERVAL 8 HOUR)
+            ON DUPLICATE KEY UPDATE
+                capture_requested = TRUE,
+                request_id = request_id + 1,
+                capture_interval_seconds = VALUES(capture_interval_seconds),
+                requested_flash_enabled = VALUES(requested_flash_enabled),
+                updated_at = UTC_TIMESTAMP() + INTERVAL 8 HOUR
+            """,
+            (settings.camera_capture_interval_seconds, flash_enabled),
+        )
+        connection.commit()
+        return ensure_camera_control()
+
+
+def insert_camera_image(
+    image_data: bytes,
+    content_type: str,
+    capture_type: str,
+    request_id: int | None = None,
+    flash_enabled: bool = False,
+    captured_at: datetime | None = None,
+):
+    recorded_at = normalize_taipei_datetime(captured_at)
+
+    with db_cursor(dictionary=True) as (connection, cursor):
+        cursor.execute(
+            """
+            INSERT INTO camera_images (
+                image_data,
+                content_type,
+                image_size,
+                capture_type,
+                request_id,
+                flash_enabled,
+                captured_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                image_data,
+                content_type,
+                len(image_data),
+                capture_type,
+                request_id,
+                flash_enabled,
+                recorded_at,
+            ),
+        )
+        image_id = cursor.lastrowid
+
+        cursor.execute(
+            """
+            UPDATE camera_control
+            SET capture_requested = CASE
+                    WHEN %s IS NOT NULL AND request_id <= %s THEN FALSE
+                    ELSE capture_requested
+                END,
+                requested_flash_enabled = CASE
+                    WHEN %s IS NOT NULL AND request_id <= %s THEN FALSE
+                    ELSE requested_flash_enabled
+                END,
+                last_captured_at = %s,
+                updated_at = UTC_TIMESTAMP() + INTERVAL 8 HOUR
+            WHERE id = 1
+            """,
+            (request_id, request_id, request_id, request_id, recorded_at),
+        )
+
+        connection.commit()
+        return image_id
+
+
+def get_camera_image_records(limit: int = 12):
+    with db_cursor(dictionary=True) as (_, cursor):
+        cursor.execute(
+            """
+            SELECT
+                id,
+                capture_type,
+                request_id,
+                flash_enabled,
+                content_type,
+                image_size,
+                captured_at
+            FROM camera_images
+            ORDER BY captured_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            row["flash_enabled"] = bool(row["flash_enabled"])
+        return rows
+
+
+def get_latest_camera_image_record():
+    records = get_camera_image_records(limit=1)
+    return records[0] if records else None
+
+
+def get_camera_image_blob(image_id: int):
+    with db_cursor(dictionary=True) as (_, cursor):
+        cursor.execute(
+            """
+            SELECT image_data, content_type, captured_at
+            FROM camera_images
+            WHERE id = %s
+            """,
+            (image_id,),
+        )
+        return cursor.fetchone()
+
+
+def delete_camera_image(image_id: int):
+    with db_cursor() as (connection, cursor):
+        cursor.execute(
+            """
+            DELETE FROM camera_images
+            WHERE id = %s
+            """,
+            (image_id,),
+        )
+        deleted = cursor.rowcount
+        connection.commit()
+        return deleted > 0
 
 
 def get_records_since(hours: int, max_points: int | None = None):

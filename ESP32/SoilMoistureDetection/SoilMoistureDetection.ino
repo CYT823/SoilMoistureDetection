@@ -41,7 +41,8 @@ const unsigned long IOT_SEND_INTERVAL_MS = 10000;
 const unsigned long REMOTE_CONTROL_INTERVAL_MS = 5000;
 const unsigned long NTP_SYNC_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;
 const unsigned long NTP_RETRY_INTERVAL_MS = 10UL * 60UL * 1000UL;
-const unsigned long WATERING_DURATION_MS = 7000;
+const unsigned long WATERING_DURATION_ABOVE_THRESHOLD_MS = 5000;
+const unsigned long WATERING_DURATION_BELOW_THRESHOLD_MS = 10000;
 
 const long GMT_OFFSET_SEC = 8 * 3600;
 const int DAYLIGHT_OFFSET_SEC = 0;
@@ -68,6 +69,7 @@ unsigned long lastRemoteControlCheck = 0;
 unsigned long lastNtpSync = 0;
 unsigned long lastNtpSyncAttempt = 0;
 unsigned long scheduledWateringStartedAt = 0;
+unsigned long scheduledWateringDurationMs = 0;
 
 bool scheduledWateringActive = false;
 long lastWateringSlotKey = -1;
@@ -322,7 +324,7 @@ bool updateWateringState(int moisture, unsigned long nowMillis) {
   }
 
   if (scheduledWateringActive) {
-    if (nowMillis - scheduledWateringStartedAt >= WATERING_DURATION_MS) {
+    if (nowMillis - scheduledWateringStartedAt >= scheduledWateringDurationMs) {
       scheduledWateringActive = false;
       return setPumpState(false);
     }
@@ -342,15 +344,15 @@ bool updateWateringState(int moisture, unsigned long nowMillis) {
 
   lastWateringSlotKey = currentSlotKey;
 
-  if (moisture < WATERING_THRESHOLD) {
-    Serial.println("Watering skipped: moisture is below threshold");
-    return false;
-  }
-
   scheduledWateringActive = true;
   scheduledWateringStartedAt = nowMillis;
+  scheduledWateringDurationMs = moisture >= WATERING_THRESHOLD
+                                  ? WATERING_DURATION_ABOVE_THRESHOLD_MS
+                                  : WATERING_DURATION_BELOW_THRESHOLD_MS;
 
-  Serial.println("Scheduled watering started");
+  Serial.print("Scheduled watering started for ");
+  Serial.print(scheduledWateringDurationMs / 1000);
+  Serial.println(" seconds");
   return setPumpState(true);
 }
 

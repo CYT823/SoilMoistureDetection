@@ -272,3 +272,66 @@ GPIO18 = Fan MOSFET Control
 GPIO21 = RTC SDA
 GPIO22 = RTC SCL
 ```
+
+---
+
+# 12. ESP32-CAM Power And Integration
+
+The ESP32-CAM should be powered from 5V, not from the NodeMCU-32S 3V3 pin.
+It can share the same 12V adapter if the 12V line is stepped down through an
+LM2596 buck converter.
+
+## Recommended Power Path
+
+```text
+Adapter 12V+
+   ->
+1A Fuse
+   ->
+Breadboard RED Rail (12V+)
+   ->
+LM2596 IN+
+
+Adapter GND
+   ->
+Breadboard BLUE Rail (GND)
+   ->
+LM2596 IN-
+
+LM2596 OUT+
+   ->
+ESP32-CAM 5V
+
+LM2596 OUT-
+   ->
+ESP32-CAM GND
+```
+
+## Common Ground
+
+```text
+NodeMCU-32S GND
+   ->
+Breadboard BLUE Rail (GND)
+   ->
+ESP32-CAM GND
+```
+
+The NodeMCU-32S and ESP32-CAM do not need a signal wire between them for the
+current design. They communicate indirectly through the backend API over WiFi.
+
+## Capacitor
+
+Place the 470uF 16V capacitor across the 12V rail as already shown, or add
+another capacitor near the ESP32-CAM 5V/GND input if camera captures cause
+brownouts or corrupted images.
+
+## Important Checks
+
+- Adjust LM2596 output to 5.0V with a multimeter before connecting ESP32-CAM.
+- Never connect LM2596 OUT+ to ESP32-CAM 3V3.
+- Keep all grounds connected together.
+- Use short wires for ESP32-CAM 5V and GND where possible.
+- The ESP32-CAM onboard flash LED uses GPIO4 and can draw a noticeable current
+  spike. If flash captures cause resets or corrupted photos, add a capacitor
+  near ESP32-CAM 5V/GND and make sure the LM2596 can supply enough current.

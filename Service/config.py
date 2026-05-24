@@ -37,6 +37,7 @@ class Settings:
     admin_username: str = read_setting("ADMIN_USERNAME", "admin")
     admin_password: str = read_setting("ADMIN_PASSWORD", "")
     admin_token: str = read_setting("ADMIN_TOKEN", "")
+    camera_capture_interval_seconds: int = int(read_setting("CAMERA_CAPTURE_INTERVAL_SECONDS", "600"))
 
 
 settings = Settings()

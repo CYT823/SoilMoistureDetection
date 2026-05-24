@@ -107,6 +107,22 @@ h2 {
   cursor: pointer;
 }
 
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #dce4dc;
+  border-radius: 6px;
+  color: #34453b;
+  background: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .tabs {
   display: flex;
   gap: 6px;
@@ -341,6 +357,107 @@ h2 {
   height: 460px;
 }
 
+.camera-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.camera-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid #dce4dc;
+  border-radius: 8px;
+  background: #111814;
+}
+
+.camera-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  color: #8b1e2d;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.camera-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 560px;
+  object-fit: contain;
+}
+
+.camera-empty {
+  color: #e8eee8;
+  font-size: 14px;
+}
+
+.camera-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.checkbox-control {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: center;
+  color: #34453b;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.checkbox-control input {
+  width: 16px;
+  height: 16px;
+  accent-color: #2f6f4e;
+}
+
+.camera-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.camera-thumb {
+  display: grid;
+  gap: 6px;
+  border: 1px solid #dce4dc;
+  border-radius: 8px;
+  padding: 6px;
+  color: #34453b;
+  background: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.camera-thumb-wrap {
+  position: relative;
+}
+
+.camera-thumb img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #111814;
+}
+
+.camera-thumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .table-wrap {
   overflow-x: auto;
 }
@@ -378,6 +495,14 @@ th {
 
   .control-grid {
     grid-template-columns: 1fr;
+  }
+
+  .camera-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .camera-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .status {
@@ -419,5 +544,9 @@ th {
 
   .chart {
     height: 360px;
+  }
+
+  .camera-gallery {
+    grid-template-columns: 1fr;
   }
 }

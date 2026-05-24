@@ -3,6 +3,7 @@
 Smart plant monitoring and environment control system built around an ESP32, soil moisture sensor, pump, fan, web dashboard, backend API, and LINE Bot.
 
 The system reads soil moisture from the ESP32, stores readings in a backend database, visualizes recent trends in the Web dashboard, and allows simple remote control of the pump and fan from both the dashboard and LINE Bot.
+An ESP32-CAM can also periodically upload plant photos and accept manual capture requests through the same backend.
 
 ## System Overview
 
@@ -18,6 +19,7 @@ flowchart LR
     Web[Web Dashboard] -->|read data| Service
     Web -->|login and control| Service
     LineBot[LINE Bot] -->|status, trends, control| Service
+    ESP32CAM[ESP32-CAM] -->|POST photos / poll camera control| Service
 ```
 
 ## Main Components
@@ -30,6 +32,14 @@ flowchart LR
   - Uploads readings to the backend.
   - Polls backend remote-control state.
   - Reads WiFi credentials from a local ignored `Secrets.h` file.
+
+- `ESP32/ESP32CameraMonitor/ESP32CameraMonitor.ino`
+  - Periodically captures QVGA JPEG photos from an AI Thinker ESP32-CAM.
+  - Uses VGA JPEG when PSRAM is available, with QVGA fallback for stability.
+  - Uploads photos to the backend `/camera/images` endpoint.
+  - Polls `/camera/control` for manual capture requests from the dashboard or LINE Bot.
+  - Supports manual flash captures and optional flash for scheduled captures.
+  - Reads WiFi and API base URL from a local ignored `Secrets.h` file.
 
 - `Service/`
   - FastAPI backend for readings, dashboard data, watering events, and remote-control state.
@@ -57,8 +67,8 @@ flowchart LR
 The ESP32 runs the local automation loop. Current watering logic is schedule-based:
 
 - Watering slots: `00:00`, `08:00`, `16:00`.
-- If raw moisture is below `1900`, watering is skipped.
-- If raw moisture is `1900` or higher, the pump runs for 7 seconds.
+- If raw moisture is `1900` or higher, the pump runs for 5 seconds.
+- If raw moisture is below `1900`, the pump runs for 10 seconds.
 - Each slot is handled only once.
 
 Fan automation remains schedule-based:
@@ -95,14 +105,22 @@ GET  /stats/summary?hours=1
 GET  /stats/daily?days=5
 GET  /watering/events?days=5
 GET  /control
+GET  /camera/control
+GET  /camera/images
+GET  /camera/images/latest
+GET  /camera/images/{image_id}
 ```
 
 Device endpoints:
 
 ```text
+POST /camera/images
 POST  /auth/login
+POST  /camera/capture-request
 PUT   /control
 PATCH /control
+PATCH /camera/control
+DELETE /camera/images/{image_id}
 ```
 
 `PUT /control` and `PATCH /control` require:
@@ -110,6 +128,14 @@ PATCH /control
 ```text
 X-Admin-Token: <ADMIN_TOKEN>
 ```
+
+`POST /camera/capture-request` also requires `X-Admin-Token`. The ESP32-CAM
+uploads image bytes directly with `Content-Type: image/jpeg`.
+`PATCH /camera/control` toggles whether scheduled captures use the ESP32-CAM
+flash LED. `Service/camera_schema.sql` includes a daily cleanup event that
+deletes camera images older than 7 days.
+Camera image listing, latest metadata, raw image reads, and deletion are admin
+protected. LINE Bot image replies use short-lived signed image URLs.
 
 This is intentionally lightweight. It prevents casual control from static frontend source code, but it is not a full production security model.
 

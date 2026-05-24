@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, Header, HTTPException, Request as FastAPIRequest
@@ -483,18 +483,108 @@ def build_trend_messages(language: str, base_url: str | None):
     ]
 
 
+def build_camera_messages(language: str, flash_enabled: bool = False):
+    request = call_soil_api(
+        "/camera/capture-request",
+        method="POST",
+        payload={"reason": "linebot", "flashEnabled": flash_enabled},
+        admin=True,
+    )
+    request_id = request.get("request_id")
+    if language == "zh":
+        flash_text = "，並會使用閃光燈" if flash_enabled else ""
+        text = f"已送出拍照要求 #{request_id}{flash_text}。ESP32-CAM 會在下一次輪詢時上傳。"
+    else:
+        flash_text = " with flash" if flash_enabled else ""
+        text = f"Capture request #{request_id}{flash_text} sent. ESP32-CAM will upload on its next poll."
+
+    latest = wait_for_camera_image(request_id)
+    if not latest or not settings.soil_api_base_url.startswith("https://"):
+        return text
+
+    image_url = signed_camera_image_url(latest.get("image_url"), latest.get("id"))
+    if not image_url:
+        return text
+
+    return [
+        {"type": "text", "text": text},
+        {
+            "type": "image",
+            "originalContentUrl": image_url,
+            "previewImageUrl": image_url,
+        },
+    ]
+
+
+def wait_for_camera_image(request_id: int | None):
+    latest = None
+
+    for _ in range(6):
+        latest = call_soil_api("/camera/images/latest", admin=True)
+        if latest and request_id is not None and latest.get("request_id") == request_id:
+            return latest
+        time.sleep(2)
+
+    return latest
+
+
+def signed_camera_image_url(image_url: str | None, image_id: int | None):
+    if not image_url or image_id is None or not settings.soil_api_admin_token:
+        return None
+
+    expires = int(time.time()) + 10 * 60
+    message = f"{image_id}:{expires}".encode("utf-8")
+    signature = hmac.new(
+        settings.soil_api_admin_token.encode("utf-8"),
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+
+    parts = urlsplit(image_url)
+    public_base = urlsplit(settings.soil_api_base_url)
+    if not parts.scheme or not parts.netloc:
+        parts = public_base._replace(
+            path=image_url if image_url.startswith("/") else f"/{image_url}",
+            query="",
+            fragment="",
+        )
+    elif settings.soil_api_base_url.startswith("https://"):
+        parts = parts._replace(scheme=public_base.scheme, netloc=public_base.netloc)
+
+    query = dict(parse_qsl(parts.query))
+    query.update({"expires": str(expires), "signature": signature})
+    return urlunsplit(
+        (
+            parts.scheme,
+            parts.netloc,
+            parts.path,
+            urlencode(query),
+            parts.fragment,
+        )
+    )
+
+
 def build_help_reply(language: str):
     if language == "zh":
         return "\n".join(
             [
-                "可用指令",
-                "狀態 / 濕度 - 目前濕度與設備狀態",
-                "控制 / 遠端控制 - 目前遠端控制模式",
+                "可用指令：",
+                
+                "=== 設備狀態 ===",
+                "狀態 - 目前設備狀態",
+                "控制模式 - 目前遠端控制模式",
+                
+                "=== 控制相關 ===",
                 "水泵 開啟 / 水泵 關閉 / 水泵 自動 - 控制水泵",
                 "風扇 開啟 / 風扇 關閉 / 風扇 自動 - 控制風扇",
-                "澆水 / 澆水紀錄 - 最近一次澆水紀錄",
-                "趨勢 / 圖表 - 近 5 小時濕度趨勢",
-                "摘要 / 統計 - 24 小時摘要",
+                "拍照 - 依當前設定拍照",
+                "閃光拍照 - 使用閃光燈拍照",
+                "無閃光拍照 - 不使用閃光燈拍照",
+                
+                "=== 紀錄相關 ===",
+                "澆水紀錄 - 最近一次澆水紀錄",
+                "趨勢 - 5 小時濕度趨勢",
+                "摘要 - 24 小時摘要",
                 f"Dashboard: {DASHBOARD_URL}",
             ]
         )
@@ -502,12 +592,21 @@ def build_help_reply(language: str):
     return "\n".join(
         [
             "Available commands:",
-            "status / moisture - current moisture and device state",
-            "control - current remote control mode",
+
+            "=== Status ===",
+            "status - current device state",
+            "control mode - current remote control mode",
+
+            "=== Control ===",
             "pump on / pump off / pump auto - control pump",
             "fan on / fan off / fan auto - control fan",
-            "watering - latest watering record",
-            "trend / chart - moisture trend for the last 5 hours",
+            "photo - capture photo with current flash setting",
+            "flashlight photo - capture photo with flash",
+            "no flashlight photo - capture photo without flash",
+            
+            "=== Records ===",
+            "watering record - latest watering record",
+            "trend - moisture trend for the last 5 hours",
             "summary - 24-hour summary",
             f"Dashboard: {DASHBOARD_URL}",
         ]
@@ -516,6 +615,59 @@ def build_help_reply(language: str):
 
 def contains_keyword(text: str, keywords: set[str]):
     return text in keywords or any(keyword in text for keyword in keywords)
+
+
+def parse_camera_flash_enabled(text: str):
+    normalized = text.strip().lower().replace("：", " ").replace(":", " ")
+
+    flash_off_keywords = {
+        "flash off",
+        "flashlight off",
+        "light off",
+        "led off",
+        "turn off flash",
+        "turn off flashlight",
+        "close flash",
+        "close flashlight",
+        "no flash",
+        "without flash",
+        "關閉閃光",
+        "關閃光",
+        "閃光關閉",
+        "無閃光",
+        "不要閃光",
+        "不用閃光",
+        "不開閃光",
+        "關閉補光",
+        "不用補光",
+    }
+    flash_on_keywords = {
+        "flash on",
+        "flashlight on",
+        "light on",
+        "led on",
+        "turn on flash",
+        "turn on flashlight",
+        "open flash",
+        "open flashlight",
+        "with flash",
+        "use flash",
+        "閃光拍照",
+        "開啟閃光",
+        "開閃光",
+        "閃光開啟",
+        "使用閃光",
+        "補光拍照",
+        "開啟補光",
+        "開補光",
+    }
+
+    if contains_keyword(normalized, flash_off_keywords):
+        return False
+    if contains_keyword(normalized, flash_on_keywords):
+        return True
+
+    return contains_keyword(normalized, {"flash", "flashlight", "light", "led", "閃光", "補光"})
 
 
 def parse_control_command(text: str):
@@ -563,7 +715,7 @@ def parse_control_command(text: str):
     return None
 
 
-def handle_command(text: str, base_url: str | None = None):
+def handle_command(text: str, base_url: str | None = None):l
     normalized_text = text.strip().lower()
     language = "zh" if is_chinese_text(text) else "en"
 
@@ -574,15 +726,18 @@ def handle_command(text: str, base_url: str | None = None):
 
     if contains_keyword(normalized_text, {"help", "commands", "command", "menu", "指令", "幫助"}):
         return build_help_reply(language)
-    if contains_keyword(normalized_text, {"watering", "water record", "latest watering", "澆水", "澆水紀錄"}):
+    if contains_keyword(normalized_text, {"watering record", "澆水紀錄"}):
         return build_latest_watering_reply(language)
-    if contains_keyword(normalized_text, {"trend", "chart", "graph", "趨勢", "圖表"}):
+    if contains_keyword(normalized_text, {"trend", "趨勢"}):
         return build_trend_messages(language, base_url)
-    if contains_keyword(normalized_text, {"summary", "stats", "statistics", "摘要", "統計"}):
+    if contains_keyword(normalized_text, {"photo", "拍照"}):
+        flash_enabled = parse_camera_flash_enabled(text)
+        return build_camera_messages(language, flash_enabled)
+    if contains_keyword(normalized_text, {"summary", "摘要"}):
         return build_summary_reply(language)
-    if contains_keyword(normalized_text, {"control", "remote", "command state", "控制", "遠端"}):
+    if contains_keyword(normalized_text, {"control mode", "控制模式"}):
         return build_control_reply(language)
-    if contains_keyword(normalized_text, {"moisture", "current", "status", "soil", "狀態", "濕度"}):
+    if contains_keyword(normalized_text, {"status", "狀態"}):
         return build_current_status_reply(language)
 
     return build_help_reply(language)
