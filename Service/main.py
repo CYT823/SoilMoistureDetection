@@ -7,6 +7,7 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Reques
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
+from image_processing import process_camera_image
 from repositories import (
     ensure_camera_control,
     delete_camera_image,
@@ -94,6 +95,38 @@ def with_camera_image_url(record: dict | None):
         **record,
         "image_url": f"/camera/images/{record['id']}",
     }
+
+
+def build_processed_camera_image_response(
+    image_id: int,
+    mirror: bool,
+    upscale: int,
+    sharpen: bool,
+    deband: bool,
+):
+    image = get_camera_image_blob(image_id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="Camera image not found")
+
+    try:
+        processed_image = process_camera_image(
+            image["image_data"],
+            mirror=mirror,
+            upscale=upscale,
+            sharpen=sharpen,
+            deband=deband,
+        )
+    except Exception as error:
+        raise HTTPException(status_code=422, detail="Could not process camera image") from error
+
+    return Response(
+        content=processed_image,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, max-age=300",
+            "Content-Disposition": f"inline; filename=esp32cam-{image_id}-processed.jpg",
+        },
+    )
 
 
 @app.get("/health")
@@ -221,6 +254,27 @@ def get_latest_camera_image(
     return with_camera_image_url(get_latest_camera_image_record())
 
 
+@app.get("/camera/images/latest/processed")
+def get_latest_processed_camera_image(
+    _: None = Depends(require_admin_token),
+    mirror: bool = Query(True),
+    upscale: int = Query(2, ge=1, le=4),
+    sharpen: bool = Query(True),
+    deband: bool = Query(True),
+):
+    record = get_latest_camera_image_record()
+    if record is None:
+        raise HTTPException(status_code=404, detail="Camera image not found")
+
+    return build_processed_camera_image_response(
+        record["id"],
+        mirror=mirror,
+        upscale=upscale,
+        sharpen=sharpen,
+        deband=deband,
+    )
+
+
 @app.get("/camera/images", response_model=list[CameraImageRecord])
 def get_camera_images(
     request: Request,
@@ -258,6 +312,33 @@ def get_camera_image_file(
             "Cache-Control": "public, max-age=300",
             "Content-Disposition": f"inline; filename=esp32cam-{image_id}.jpg",
         },
+    )
+
+
+@app.get("/camera/images/{image_id}/processed", name="get_processed_camera_image_file")
+def get_processed_camera_image_file(
+    image_id: int,
+    x_admin_token: str | None = Header(default=None),
+    expires: int | None = Query(None),
+    signature: str | None = Query(None),
+    mirror: bool = Query(True),
+    upscale: int = Query(2, ge=1, le=4),
+    sharpen: bool = Query(True),
+    deband: bool = Query(True),
+):
+    if not has_admin_token(x_admin_token) and not is_valid_camera_image_signature(
+        image_id,
+        expires,
+        signature,
+    ):
+        raise HTTPException(status_code=401, detail="Invalid camera image token")
+
+    return build_processed_camera_image_response(
+        image_id,
+        mirror=mirror,
+        upscale=upscale,
+        sharpen=sharpen,
+        deband=deband,
     )
 
 

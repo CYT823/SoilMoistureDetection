@@ -502,7 +502,11 @@ def build_camera_messages(language: str, flash_enabled: bool = False):
     if not latest or not settings.soil_api_base_url.startswith("https://"):
         return text
 
-    image_url = signed_camera_image_url(latest.get("image_url"), latest.get("id"))
+    image_url = signed_camera_image_url(
+        latest.get("image_url"),
+        latest.get("id"),
+        processed=True,
+    )
     if not image_url:
         return text
 
@@ -528,7 +532,11 @@ def wait_for_camera_image(request_id: int | None):
     return latest
 
 
-def signed_camera_image_url(image_url: str | None, image_id: int | None):
+def signed_camera_image_url(
+    image_url: str | None,
+    image_id: int | None,
+    processed: bool = False,
+):
     if not image_url or image_id is None or not settings.soil_api_admin_token:
         return None
 
@@ -550,6 +558,9 @@ def signed_camera_image_url(image_url: str | None, image_id: int | None):
         )
     elif settings.soil_api_base_url.startswith("https://"):
         parts = parts._replace(scheme=public_base.scheme, netloc=public_base.netloc)
+
+    if processed:
+        parts = parts._replace(path=f"{parts.path.rstrip('/')}/processed")
 
     query = dict(parse_qsl(parts.query))
     query.update({"expires": str(expires), "signature": signature})
@@ -715,7 +726,7 @@ def parse_control_command(text: str):
     return None
 
 
-def handle_command(text: str, base_url: str | None = None):l
+def handle_command(text: str, base_url: str | None = None):
     normalized_text = text.strip().lower()
     language = "zh" if is_chinese_text(text) else "en"
 

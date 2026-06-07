@@ -87,6 +87,8 @@ const translations = {
     running: "Running",
     noWateringEvents: "No watering events found.",
     readings: "readings",
+    rawValue: "Raw",
+    percentageValue: "Percentage",
     moistureLegend: "Moisture",
     pumpOnLegend: "Pump On",
     fanOnLegend: "Fan On",
@@ -96,6 +98,7 @@ const translations = {
     callsLegend: "Calls",
     runtimeMinutesLegend: "Runtime Minutes",
     moistureAxis: "Moisture %",
+    rawMoistureAxis: "Raw moisture",
     deviceAxis: "Device",
     callsAxis: "Calls",
     minutesAxis: "Minutes",
@@ -205,6 +208,12 @@ Object.assign(translations.zh, {
   flashOff: "閃光燈關閉",
 });
 
+Object.assign(translations.zh, {
+  rawValue: "原始值",
+  percentageValue: "百分比",
+  rawMoistureAxis: "原始濕度",
+});
+
 let latestRecord = null;
 let rangeRecords = [];
 let rangeStats = null;
@@ -216,6 +225,7 @@ let cameraImages = [];
 let cameraControlState = null;
 let cameraObjectUrls = [];
 let selectedRangeHours = DEFAULT_RANGE_HOURS;
+let selectedMoistureMode = "percentage";
 let currentLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY) || "en";
 let historicalDataLoaded = false;
 if (!translations[currentLanguage]) currentLanguage = "en";
@@ -314,6 +324,11 @@ function formatMoisture(rawValue) {
   return percentage === null ? "--" : `${percentage}%`;
 }
 
+function formatChartMoistureValue(value) {
+  if (value === null || value === undefined) return "--";
+  return selectedMoistureMode === "percentage" ? `${value}%` : value;
+}
+
 function formatState(value) {
   const normalized = normalizeBoolean(value);
   return normalized === true ? "ON" : normalized === false ? "OFF" : "--";
@@ -342,6 +357,14 @@ function imageUrlWithCacheKey(image) {
   const imageUrl = absoluteApiUrl(image.image_url);
   const separator = imageUrl.includes("?") ? "&" : "?";
   return `${imageUrl}${separator}v=${image.id}`;
+}
+
+function processedImageUrlWithCacheKey(image) {
+  if (!image?.image_url) return "";
+  const url = new URL(absoluteApiUrl(image.image_url));
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/processed`;
+  url.searchParams.set("v", image.id);
+  return url.toString();
 }
 
 function clearCameraObjectUrls() {
@@ -530,9 +553,10 @@ function updateCameraView() {
 }
 
 function renderMoistureChart(records) {
+  const showPercentage = selectedMoistureMode === "percentage";
   const moistureValues = records.map((record) => [
     normalizeApiDate(record.created_at),
-    rawToMoisturePercent(record.moisture),
+    showPercentage ? rawToMoisturePercent(record.moisture) : record.moisture,
   ]);
   const pumpValues = records.map((record) => [
     normalizeApiDate(record.created_at),
@@ -554,7 +578,7 @@ function renderMoistureChart(records) {
           const value = Array.isArray(item.data) ? item.data[1] : item.value;
           const displayValue =
             item.seriesName === t("moistureLegend")
-              ? `${value}%`
+              ? formatChartMoistureValue(value)
               : formatDeviceChartValue(value);
           return `${item.marker}${item.seriesName}: ${displayValue}`;
         });
@@ -588,10 +612,12 @@ function renderMoistureChart(records) {
     yAxis: [
       {
         type: "value",
-        name: t("moistureAxis"),
-        min: 0,
-        max: 100,
-        axisLabel: { formatter: "{value}%" },
+        name: showPercentage ? t("moistureAxis") : t("rawMoistureAxis"),
+        min: showPercentage ? 0 : "dataMin",
+        max: showPercentage ? 100 : "dataMax",
+        axisLabel: {
+          formatter: (value) => (showPercentage ? `${value}%` : value),
+        },
       },
       {
         type: "value",
@@ -839,7 +865,7 @@ async function loadCameraImages() {
     clearCameraObjectUrls();
     cameraImages = await Promise.all(
       images.map(async (image) => {
-        const imageUrl = absoluteApiUrl(image.image_url);
+        const imageUrl = processedImageUrlWithCacheKey(image);
         const response = await fetch(imageUrl, {
           headers: getAdminFetchHeaders(),
         });
@@ -975,6 +1001,20 @@ function bindRangeButtons() {
   });
 }
 
+function bindMetricButtons() {
+  document.querySelectorAll(".metric-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedMoistureMode = button.dataset.moistureMode;
+
+      document.querySelectorAll(".metric-button").forEach((metricButton) => {
+        metricButton.classList.toggle("active", metricButton === button);
+      });
+
+      renderMoistureChart(rangeRecords);
+    });
+  });
+}
+
 function bindUpdateButton() {
   document.getElementById("updateButton").addEventListener("click", () => {
     loadOverviewData();
@@ -1080,6 +1120,7 @@ applyTranslations();
 applyAuthState();
 bindLanguageButtons();
 bindRangeButtons();
+bindMetricButtons();
 bindUpdateButton();
 bindCameraButtons();
 bindControlButtons();

@@ -9,6 +9,7 @@ LINE_CHANNEL_SECRET=your_line_channel_secret
 LINE_CHANNEL_ACCESS_TOKEN=your_line_channel_access_token
 LINE_BOT_BASE_URL=https://your-linebot-host
 SOIL_API_BASE_URL=https://soilservice.zeabur.app
+SOIL_API_ADMIN_TOKEN=your_soil_service_admin_token
 ```
 
 `LINE_BOT_BASE_URL` must be the public HTTPS URL of this LineBot service. For
@@ -59,3 +60,6 @@ fan auto
 Chinese commands return Chinese replies. English commands return English replies.
 Control commands call the Soil API `/control` endpoint, so make sure the Service
 deployment has the current API and database schema.
+
+Photo replies use the Soil API processed image endpoint, so the returned image is
+mirrored back to the correct orientation and lightly enhanced before LINE shows it.

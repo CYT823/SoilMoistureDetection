@@ -218,7 +218,8 @@ h2 {
   font-size: 13px;
 }
 
-.range-switch {
+.range-switch,
+.metric-switch {
   display: inline-grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 4px;
@@ -234,7 +235,8 @@ h2 {
   gap: 10px;
 }
 
-.range-button {
+.range-button,
+.metric-button {
   min-width: 76px;
   height: 34px;
   border: 0;
@@ -246,7 +248,12 @@ h2 {
   cursor: pointer;
 }
 
-.range-button.active {
+.metric-button {
+  min-width: 104px;
+}
+
+.range-button.active,
+.metric-button.active {
   color: #ffffff;
   background: #2f6f4e;
 }
@@ -528,7 +535,8 @@ th {
     grid-template-columns: 1fr;
   }
 
-  .range-switch {
+  .range-switch,
+  .metric-switch {
     width: 100%;
   }
 
